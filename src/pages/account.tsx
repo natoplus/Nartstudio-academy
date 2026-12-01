@@ -6,7 +6,8 @@ import { hasSupabaseConfig, supabase } from '../lib/supabase'
 import { useSupabaseUser } from '../lib/useSupabaseUser'
 
 type Membership = { plan_key: string; status: string; current_period_end: string | null }
-type Progress = { course_slug: string; completed_lesson_ids: string[] }
+type Progress = { course_slug: string; completed_lesson_ids: string[]; completed_at: string | null; last_seen_at: string }
+type CourseSummary = { slug: string; title: string; lesson_count: number; access_tier: 'free' | 'premium' }
 
 function membershipIsActive(membership: Membership | null) {
   if (!membership || !['premium_monthly', 'premium_annual'].includes(membership.plan_key)) return false
@@ -18,6 +19,7 @@ export default function AccountPage() {
   const { user, loading, error: authError } = useSupabaseUser()
   const [membership, setMembership] = useState<Membership | null>(null)
   const [progress, setProgress] = useState<Progress[]>([])
+  const [courses, setCourses] = useState<CourseSummary[]>([])
   const [accountError, setAccountError] = useState('')
   const [signingOut, setSigningOut] = useState(false)
   const [message, setMessage] = useState('')
@@ -28,9 +30,10 @@ export default function AccountPage() {
 
     async function loadAccount() {
       setAccountError('')
-      const [membershipResult, progressResult] = await Promise.all([
+      const [membershipResult, progressResult, coursesResult] = await Promise.all([
         supabase!.from('academy_memberships').select('plan_key, status, current_period_end').eq('user_id', user!.id).maybeSingle(),
-        supabase!.from('academy_course_progress').select('course_slug, completed_lesson_ids').eq('user_id', user!.id).order('last_seen_at', { ascending: false }),
+        supabase!.from('academy_course_progress').select('course_slug, completed_lesson_ids, completed_at, last_seen_at').eq('user_id', user!.id).order('last_seen_at', { ascending: false }),
+        supabase!.from('academy_courses').select('slug, title, lesson_count, access_tier').eq('is_published', true),
       ])
       if (!active) return
       if (membershipResult.error) {
@@ -44,6 +47,12 @@ export default function AccountPage() {
         setAccountError((current) => current ? `${current} Course progress could not be loaded.` : 'Course progress could not be loaded.')
       } else {
         setProgress((progressResult.data ?? []) as Progress[])
+      }
+      if (coursesResult.error) {
+        console.error('Could not load Academy course details for saved progress:', coursesResult.error)
+        setAccountError((current) => current ? `${current} Course details could not be loaded.` : 'Course details could not be loaded.')
+      } else {
+        setCourses((coursesResult.data ?? []) as CourseSummary[])
       }
     }
 
@@ -75,9 +84,24 @@ export default function AccountPage() {
     }
   }
 
+  const progressRows = progress.flatMap((item) => {
+    const course = courses.find((candidate) => candidate.slug === item.course_slug)
+    if (!course || (course.access_tier === 'premium' && !membershipIsActive(membership))) return []
+    const completedCount = Math.min(course.lesson_count, new Set(item.completed_lesson_ids).size)
+    return [{
+      item,
+      course,
+      completedCount,
+      isComplete: course.lesson_count > 0 && completedCount === course.lesson_count,
+      percent: course.lesson_count > 0 ? Math.round((completedCount / course.lesson_count) * 100) : 0,
+    }]
+  })
+  const nextCourse = progressRows.find((row) => !row.isComplete)
+  const username = typeof user?.user_metadata?.username === 'string' ? user.user_metadata.username : ''
+
   return (
     <Layout>
-      <Head><title>My learning — Nartstudio Academy</title><meta name="description" content="View your course progress and Academy membership." /></Head>
+      <Head><title>My learning — Nartstudio Academy</title><meta name="description" content="View your course progress and Academy membership." /><meta name="robots" content="noindex, nofollow" /></Head>
       <section className="account-page">
         <p className="eyebrow">YOUR ACADEMY</p>
         <h1>My learning<br /><em>and progress.</em></h1>
@@ -97,6 +121,7 @@ export default function AccountPage() {
               <article className="account-card">
                 <p className="eyebrow">ACCOUNT</p>
                 <h2>{user.email}</h2>
+                {username && <p>Username: {username}</p>}
                 <p>Use this email to access your saved learning and requests.</p>
                 <button className="button button-secondary" type="button" disabled={signingOut} onClick={() => { void signOut() }}>
                   {signingOut ? 'Signing out…' : 'Sign out'}
@@ -112,14 +137,32 @@ export default function AccountPage() {
             {accountError && <p className="data-message data-error" role="alert">{accountError}</p>}
             <section className="account-progress">
               <div className="section-heading"><div><p className="eyebrow">SAVED TO YOUR ACCOUNT</p><h2>Course progress</h2></div><Link href="/courses">Find another course ↗</Link></div>
-              {progress.length ? (
-                <ul>{progress.map((item) => (
-                  <li key={item.course_slug}>
-                    <Link href={`/courses/${item.course_slug}`}>{item.course_slug.replace(/-/g, ' ')}</Link>
-                    <span>{item.completed_lesson_ids.length} lessons complete</span>
+              {nextCourse && (
+                <Link className="account-continue" href={`/courses/${nextCourse.course.slug}`}>
+                  <span><b>CONTINUE LEARNING</b>{nextCourse.course.title}</span>
+                  <span>{nextCourse.percent}% <span aria-hidden="true">↗</span></span>
+                </Link>
+              )}
+              {progressRows.length ? (
+                <ul className="account-course-list">{progressRows.map(({ item, course, completedCount, isComplete, percent }) => (
+                  <li key={item.course_slug} className="account-course-progress">
+                    <div className="account-course-progress__details">
+                      <Link href={`/courses/${item.course_slug}`}>{course.title}</Link>
+                      <span>{isComplete ? 'Course complete' : `${completedCount} of ${course.lesson_count} lessons complete`}</span>
+                      <progress max={100} value={percent} aria-label={`${course.title}: ${percent}% complete`} />
+                      {isComplete && item.completed_at && (
+                        <time dateTime={item.completed_at}>
+                          Completed {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(item.completed_at))}
+                        </time>
+                      )}
+                    </div>
+                    <Link className="button button-secondary account-course-progress__action" href={`/courses/${item.course_slug}`}>
+                      {isComplete ? 'Review course' : 'Continue learning'}
+                    </Link>
                   </li>
                 ))}</ul>
               ) : <p>No course progress saved yet. Open a free course and mark lessons complete as you work through them.</p>}
+              {!!progressRows.length && <p className="account-completion-note">Course completion records track your self-reported lesson progress. They are not accredited certificates.</p>}
             </section>
             <div className="account-actions">
               <Link className="button button-secondary" href="/mentorship">Request mentorship</Link>

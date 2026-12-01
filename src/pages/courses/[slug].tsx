@@ -6,6 +6,7 @@ import { CourseArtwork } from '../../components/CourseArtwork'
 import { Layout } from '../../components/Layout'
 import { PremiumInterestButton } from '../../components/PremiumInterestButton'
 import type { AcademyCourse, AcademyLesson } from '../../lib/courses'
+import { getCourseCompletion, getPrerequisiteGuidance } from '../../lib/learning'
 import { hasSupabaseConfig, supabase } from '../../lib/supabase'
 import { useSupabaseUser } from '../../lib/useSupabaseUser'
 
@@ -28,6 +29,8 @@ export default function CoursePage() {
   const [accessWarning, setAccessWarning] = useState('')
   const [hasPremiumAccess, setHasPremiumAccess] = useState(false)
   const [completedLessons, setCompletedLessons] = useState<string[]>([])
+  const [selfCheckedLessons, setSelfCheckedLessons] = useState<string[]>([])
+  const [completedAt, setCompletedAt] = useState<string | null>(null)
   const [progressBusy, setProgressBusy] = useState(false)
   const [progressMessage, setProgressMessage] = useState('')
 
@@ -48,6 +51,8 @@ export default function CoursePage() {
       setLessons([])
       setHasPremiumAccess(false)
       setCompletedLessons([])
+      setSelfCheckedLessons([])
+      setCompletedAt(null)
 
       const { data: courseData, error: courseError } = await supabase!
         .from('academy_courses')
@@ -126,7 +131,7 @@ export default function CoursePage() {
       try {
         const { data, error: progressError } = await supabase
           .from('academy_course_progress')
-          .select('completed_lesson_ids')
+          .select('completed_lesson_ids, completed_at')
           .eq('user_id', user.id)
           .eq('course_slug', course.slug)
           .maybeSingle()
@@ -135,7 +140,9 @@ export default function CoursePage() {
           console.error('Could not load course progress:', progressError)
           setProgressMessage('Your saved progress could not be loaded.')
         } else {
-          setCompletedLessons(data?.completed_lesson_ids ?? [])
+          const completedIds = new Set(data?.completed_lesson_ids ?? [])
+          setCompletedLessons(lessons.filter((lesson) => completedIds.has(lesson.id)).map((lesson) => lesson.id))
+          setCompletedAt(data?.completed_at ?? null)
         }
       } catch (progressError) {
         if (!active) return
@@ -154,6 +161,9 @@ export default function CoursePage() {
     const nextCompleted = completedLessons.includes(lesson.id)
       ? completedLessons.filter((id) => id !== lesson.id)
       : [...completedLessons, lesson.id]
+    const completion = getCourseCompletion(lessons, nextCompleted)
+    const courseIsComplete = completion.isComplete && completion.total === course.lesson_count
+    const nextCompletedAt = courseIsComplete ? completedAt ?? new Date().toISOString() : null
     setProgressBusy(true)
     setProgressMessage('')
     try {
@@ -163,6 +173,7 @@ export default function CoursePage() {
           user_id: user.id,
           course_slug: course.slug,
           completed_lesson_ids: nextCompleted,
+          completed_at: nextCompletedAt,
           last_seen_at: new Date().toISOString(),
         }, { onConflict: 'user_id,course_slug' })
       if (saveError) {
@@ -171,6 +182,7 @@ export default function CoursePage() {
         return
       }
       setCompletedLessons(nextCompleted)
+      setCompletedAt(nextCompletedAt)
       setProgressMessage('Progress saved to your account.')
     } catch (saveError) {
       console.error('Could not save course progress:', saveError)
@@ -181,7 +193,9 @@ export default function CoursePage() {
   }
 
   const isLocked = Boolean(course && course.access_tier === 'premium' && !hasPremiumAccess)
-  const completedCount = completedLessons.length
+  const completion = getCourseCompletion(lessons, completedLessons)
+  const completedCount = completion.completedCount
+  const courseIsComplete = completion.isComplete && completion.total === (course?.lesson_count ?? 0)
   const pageTitle = course ? `${course.title} — Nartstudio Academy` : 'Course — Nartstudio Academy'
 
   return (
@@ -217,6 +231,15 @@ export default function CoursePage() {
                 <div><p className="eyebrow">THE COURSE</p><h2>Learn, then try it in your own work.</h2></div>
                 {!isLocked && user && <span className="progress-count">{completedCount}/{lessons.length} complete</span>}
               </div>
+              <div className="course-outcomes course-learning-brief">
+                <p className="eyebrow">BEFORE YOU BEGIN</p>
+                <p><b>Level:</b> {course.level.replace('-', ' ')} · <b>Estimated time:</b> about {course.duration_minutes} minutes</p>
+                <p><b>Prerequisites:</b> {getPrerequisiteGuidance(course.level, course.category)}</p>
+              </div>
+              <div className="course-outcomes">
+                <p className="eyebrow">WHAT YOU WILL PRACTISE</p>
+                <ul>{course.learning_outcomes.map((outcome) => <li key={outcome}>{outcome}</li>)}</ul>
+              </div>
               {authError && <p className="data-message data-error" role="alert">{authError}</p>}
               {accessWarning && <p className="data-message data-error" role="alert">{accessWarning}</p>}
               {progressMessage && <p className="form-message" role="status">{progressMessage}</p>}
@@ -229,16 +252,32 @@ export default function CoursePage() {
                   </div>
                   <p>{lesson.body}</p>
                   <div className="lesson-exercise"><b>Try it</b><p>{lesson.exercise}</p></div>
+                  <details className="lesson-self-check">
+                    <summary>Check your understanding</summary>
+                    <p>In your own words, what does “{lesson.title}” help you notice or decide? Apply the idea in the exercise before marking this lesson complete.</p>
+                  </details>
                   {!isLocked && user && (
-                    <label className="lesson-complete">
+                    <>
+                      <label className="lesson-self-check-confirm">
+                        <input
+                          type="checkbox"
+                          checked={selfCheckedLessons.includes(lesson.id) || completedLessons.includes(lesson.id)}
+                          onChange={(event) => setSelfCheckedLessons((current) => event.target.checked
+                            ? [...new Set([...current, lesson.id])]
+                            : current.filter((id) => id !== lesson.id))}
+                        />
+                        I can explain this idea and try it in my own work
+                      </label>
+                      <label className="lesson-complete">
                       <input
                         type="checkbox"
                         checked={completedLessons.includes(lesson.id)}
-                        disabled={progressBusy}
+                        disabled={progressBusy || (!completedLessons.includes(lesson.id) && !selfCheckedLessons.includes(lesson.id))}
                         onChange={() => { void toggleLesson(lesson) }}
                       />
-                      Mark lesson complete
-                    </label>
+                        Mark lesson complete
+                      </label>
+                    </>
                   )}
                 </article>
               )) : (
@@ -259,15 +298,14 @@ export default function CoursePage() {
                   <Link className="button button-secondary" href="/sign-in">Sign in to sync progress</Link>
                 </aside>
               )}
-              {!isLocked && user && lessons.length > 0 && completedCount === lessons.length && (
-                <p className="course-complete" role="status">Course complete — take the method into a project of your own.</p>
+              {!isLocked && user && courseIsComplete && (
+                <p className="course-complete" role="status">
+                  Course complete — take the method into a project of your own.
+                  {completedAt && <span> Completion record: {new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(completedAt))}.</span>}
+                </p>
               )}
             </div>
             <aside className="course-aside">
-              <div className="course-outcomes">
-                <p className="eyebrow">WHAT YOU WILL PRACTISE</p>
-                <ul>{course.learning_outcomes.map((outcome) => <li key={outcome}>{outcome}</li>)}</ul>
-              </div>
               <div className="course-resources">
                 <p className="eyebrow">FURTHER READING</p>
                 {course.resources.map((resource) => (

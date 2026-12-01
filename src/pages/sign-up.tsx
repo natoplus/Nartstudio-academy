@@ -61,7 +61,7 @@ export default function SignUpPage() {
 
   return (
     <Layout>
-      <Head><title>Create an account — Nartstudio Academy</title><meta name="description" content="Create a free Academy account with your email, password and username." /></Head>
+      <Head><title>Create an account — Nartstudio Academy</title><meta name="description" content="Create a free Academy account with your email, password and username." /><meta name="robots" content="noindex, nofollow" /></Head>
       <section className="auth-page">
         <p className="eyebrow">START YOUR CREATIVE PRACTICE</p>
         <h1>Make room<br /><em>to grow.</em></h1>

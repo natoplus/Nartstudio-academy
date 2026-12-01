@@ -13,7 +13,12 @@ export default function SignInPage() {
   const [message, setMessage] = useState('')
 
   useEffect(() => {
-    if (!router.isReady || router.query.confirmed !== '1' || !supabase) return
+    if (!router.isReady) return
+    if (router.query.password === 'updated') {
+      setMessage('Your password has been updated. Sign in with your new password.')
+      return
+    }
+    if (router.query.confirmed !== '1' || !supabase) return
     let active = true
 
     async function finishEmailConfirmation() {
@@ -40,7 +45,7 @@ export default function SignInPage() {
     return () => {
       active = false
     }
-  }, [router.isReady, router.query.confirmed])
+  }, [router.isReady, router.query.confirmed, router.query.password])
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -71,7 +76,7 @@ export default function SignInPage() {
 
   return (
     <Layout>
-      <Head><title>Sign in — Nartstudio Academy</title><meta name="description" content="Sign in to save Academy course progress and manage your learning account." /></Head>
+      <Head><title>Sign in — Nartstudio Academy</title><meta name="description" content="Sign in to save Academy course progress and manage your learning account." /><meta name="robots" content="noindex, nofollow" /></Head>
       <section className="auth-page">
         <p className="eyebrow">YOUR CREATIVE PRACTICE, IN ONE PLACE</p>
         <h1>Welcome<br /><em>back.</em></h1>
@@ -93,6 +98,7 @@ export default function SignInPage() {
           </button>
           {message && <p className="form-message" role="status">{message}</p>}
         </form>
+        <Link className="under-link" href="/forgot-password">Forgot your password?</Link>
         <p className="auth-footnote">New to the Academy? Create your free account and confirm your email before signing in.</p>
         <Link className="under-link" href="/sign-up">Create an account ↗</Link>
         <p><Link className="under-link" href="/courses">Explore courses without signing in ↗</Link></p>

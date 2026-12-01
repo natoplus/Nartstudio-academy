@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1200" y2="630" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#EDE8F5"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="650" y1="120" x2="1125" y2="540" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#DCE3F5"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#background)" d="M0 0h1200v630H0z"/>
+  <circle cx="142" cy="111" r="8" fill="#7091E6"/>
+  <text x="169" y="119" fill="#3D52A0" font-family="Arial,sans-serif" font-size="21" font-weight="700" letter-spacing="3">NARTSTUDIO CREATIVE ACADEMY</text>
+  <text x="134" y="294" fill="#3D52A0" font-family="Arial,sans-serif" font-size="90" font-weight="700" letter-spacing="-5">Learn the craft</text>
+  <text x="134" y="396" fill="#536DB2" font-family="Georgia,serif" font-size="102" font-style="italic">by making.</text>
+  <text x="140" y="473" fill="#53679F" font-family="Arial,sans-serif" font-size="26">Practical courses for independent creatives.</text>
+  <rect x="735" y="153" width="375" height="365" rx="28" fill="url(#panel)" stroke="#ADBBDA" stroke-width="2"/>
+  <path d="M844 250c48-14 87-4 124 22v155c-37-27-76-37-124-23V250Z" fill="#7091E6"/>
+  <path d="M1023 250c-48-14-87-4-124 22v155c37-27 76-37 124-23V250Z" fill="#8697C4"/>
+  <path d="M858 268c39-9 71-1 100 21v125c-29-20-61-28-100-19V268Z" fill="#EDE8F5"/>
+  <path d="M1009 268c-39-9-71-1-100 21v125c29-20 61-28 100-19V268Z" fill="#fff"/>
+  <path d="m904 333 22 21 41-50" stroke="#3D52A0" stroke-linecap="round" stroke-linejoin="round" stroke-width="9"/>
+  <path d="M956 336h40m-40 15h31" stroke="#8697C4" stroke-linecap="round" stroke-width="5"/>
+  <text x="786" y="471" fill="#3D52A0" font-family="Arial,sans-serif" font-size="17" font-weight="700" letter-spacing="2">LEARN · PRACTISE · MAKE</text>
+</svg>
